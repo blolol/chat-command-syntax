@@ -85,4 +85,28 @@ class SignatureTest < Minitest::Test
 
     assert_predicate signature.bind(options: { 'wait' => '5m' }), :valid?
   end
+
+  def test_shows_usage_with_options_first
+    signature = Signature.new('type' => 'object', 'properties' => {
+      'all' => { 'type' => 'boolean', 'x-short' => 'a' },
+      'dry_run' => { 'type' => 'boolean' },
+      'units' => { 'type' => 'string', 'enum' => %w(metric imperial) },
+      'count' => { 'type' => 'integer', 'x-position' => 0 },
+      'place' => { 'type' => 'string', 'x-position' => 1, 'x-rest' => true }
+    }, 'required' => %w(count))
+
+    assert_equal 'weather [-a|--all] [--dry-run] [--units <metric|imperial>] <count> [place...]',
+      signature.usage('weather')
+  end
+
+  def test_shows_a_repeating_argument_in_usage
+    signature = Signature.new('type' => 'object', 'properties' => {
+      'nicks' => { 'type' => 'array', 'items' => { 'type' => 'string' }, 'x-position' => 0 },
+    }, 'required' => %w(nicks))
+
+    assert_equal 'hi5 <nicks...>', signature.usage('hi5')
+    assert_equal 'roll [-s|--sides <4|6|20>]', Signature.new('properties' => {
+      'sides' => { 'type' => 'integer', 'enum' => [4, 6, 20], 'x-short' => 's' }
+    }).usage('roll')
+  end
 end

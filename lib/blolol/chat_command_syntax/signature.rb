@@ -15,7 +15,8 @@ module Blolol
     # - `x-rest` makes the last positional argument, a string, take the rest of the line.
     # - `x-short` gives an option a one-letter alias, like `-c`.
     #
-    # This class reads a signature and binds arguments typed in chat to it. Checking that a
+    # This class reads a signature, binds arguments typed in chat to it and describes how to call
+    # it (#usage), as chat's usage replies and command tests do. Checking that a
     # signature is valid is blolol-web's job (Command::Signature, which adds it, and its
     # meta-schema), since that's where signatures are saved.
     #
@@ -58,6 +59,30 @@ module Blolol
       # The signature as a plain JSON Schema, without chat syntax, for tool definitions
       def to_json_schema
         without_extensions(schema).except('$schema')
+      end
+
+      # How to call the command in chat, like `weather [-u|--units <metric|imperial>] <place...>`.
+      # Options come first, as chat parses them anywhere.
+      def usage(name)
+        options_usage = options.map do |option_name, property|
+          flag = "--#{option_name.tr('_', '-')}"
+          flag = "-#{property['x-short']}|#{flag}" if property['x-short']
+          flag += " <#{value_hint(option_name, property)}>" unless property['type'] == 'boolean'
+          "[#{flag}]"
+        end
+
+        positionals_usage = positionals.map do |argument_name, property|
+          hint = if property['type'] == 'array'
+            "#{value_hint(argument_name, property['items'])}..."
+          elsif property['x-rest']
+            "#{argument_name}..."
+          else
+            value_hint(argument_name, property)
+          end
+          required.include?(argument_name) ? "<#{hint}>" : "[#{hint}]"
+        end
+
+        [name, *options_usage, *positionals_usage].join(' ')
       end
 
       # Names a call's positional arguments, then checks them and its options against the
@@ -121,6 +146,11 @@ module Blolol
         end
 
         [values, pointers]
+      end
+
+      # A placeholder for a value: its choices, if it has them, or its name
+      def value_hint(name, property)
+        property['enum'] ? property['enum'].join('|') : name
       end
 
       # Checks values against the signature, without its formats
