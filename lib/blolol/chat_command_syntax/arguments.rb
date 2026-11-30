@@ -26,9 +26,10 @@ module Blolol
     # `:unknown` or `:ambiguous`.
     #
     class Arguments
-      # `subcommand` is the subcommand that runs, or nil for main.rb
-      Result = Data.define(:args, :options, :values, :errors, :subcommand) do
-        def initialize(args:, options:, values:, errors:, subcommand: nil)
+      # `subcommand` is the subcommand that runs, or nil for main.rb, and `subcommand_word` the
+      # word that named it, as typed, or nil when it's the fallback
+      Result = Data.define(:args, :options, :values, :errors, :subcommand, :subcommand_word) do
+        def initialize(args:, options:, values:, errors:, subcommand: nil, subcommand_word: nil)
           super
         end
 
@@ -80,7 +81,7 @@ module Blolol
 
         if name
           tokens = @tokens.dup.tap { |rest| rest.delete_at(index) }
-          return bind_target(@signature.target(name), tokens)
+          return bind_target(@signature.target(name), tokens).with(subcommand_word: word)
         end
 
         matches = word && @signature.abbreviations? ? @signature.abbreviating(word) : []

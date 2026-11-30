@@ -105,6 +105,8 @@ class SubcommandsTest < Minitest::Test
 
   def test_falls_back_to_generate_with_every_argument
     result = bind('a horse --nsfw', FAL)
+    assert_nil result.subcommand_word
+    assert_equal 'gen', bind('gen a horse', FAL).subcommand_word
 
     assert_predicate result, :valid?
     assert_equal 'generate', result.subcommand
@@ -228,6 +230,8 @@ class SubcommandsTest < Minitest::Test
     assert_equal 'Usage: fal models', fal.usage_reply('fal', bind('models x', FAL))
     # The fallback ran because nothing was named, so the whole command's usage helps more
     assert_equal "Usage: #{fal.usage('fal')}", fal.usage_reply('fal', bind('', FAL))
+    assert_equal 'Usage: fal generate [-m|--model <model>] [-l|--loras <loras>] [-n|--nsfw] ' \
+      '[--to <to>] [-d|--debug] <prompt...>', fal.usage_reply('fal', bind('g', FAL))
     assert_equal 'Usage: weather <place...>', Signature.new('properties' => {
       'place' => { 'type' => 'string', 'x-position' => 0, 'x-rest' => true }
     }, 'required' => %w(place)).usage_reply('weather', bind('', {}))

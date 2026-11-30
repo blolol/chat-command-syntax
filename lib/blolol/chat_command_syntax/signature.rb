@@ -202,10 +202,11 @@ module Blolol
       end
 
       # What chat is told when `result`, from Arguments.bind, isn't valid, like `Usage: weather
-      # <place...>`: the usage of the subcommand it named, or else the whole command's. When the
-      # first word was the problem, an ambiguous prefix or not a subcommand, it says so first.
+      # <place...>`: the usage of the subcommand it named, or else the whole command's, which lists
+      # them, as for the fallback. When the first word was the problem, an ambiguous prefix or not a
+      # subcommand, it says so first.
       def usage_reply(name, result)
-        named = result.subcommand unless result.subcommand == fallback
+        named = result.subcommand if result.subcommand_word
         reply = "Usage: #{usage(name, subcommand: named)}"
         problem = result.errors.find do |error|
           error[:pointer] == '/subcommand' && error[:reason] != :missing
