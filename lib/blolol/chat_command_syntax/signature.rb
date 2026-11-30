@@ -15,6 +15,18 @@ module Blolol
     # - `x-rest` makes the last positional argument, a string, take the rest of the line.
     # - `x-short` gives an option a one-letter alias, like `-c`.
     #
+    # A signature can also have subcommands, so `.fal generate a horse` runs fal's `generate`:
+    #
+    # - `x-subcommands` maps each subcommand's name to its own signature, with a `description` and
+    #   chat aliases (`x-aliases`). Top-level options apply to every subcommand (#subcommand), and
+    #   top-level positional arguments are main.rb's.
+    # - `x-fallback` is what runs when the first word isn't a subcommand: `main.rb`, a
+    #   subcommand's name, or nothing, in which case chat gets the usage.
+    # - `x-abbreviations` lets a prefix of exactly one subcommand's name run it, as in Vim.
+    #
+    # A subcommand's signature has the same shape as a command's, so subcommands could nest, but
+    # Wheaties allows one level.
+    #
     # This class reads a signature, binds arguments typed in chat to it and describes how to call
     # it (#usage), as chat's usage replies and command tests do. Checking that a
     # signature is valid is blolol-web's job (Command::Signature, which adds it, and its
@@ -28,6 +40,9 @@ module Blolol
           errors.empty?
         end
       end
+
+      # The fallback that runs main.rb
+      MAIN = 'main.rb'
 
       attr_reader :schema
 
@@ -56,6 +71,55 @@ module Blolol
         schema.fetch('required', [])
       end
 
+      # What a subcommand does, in a line
+      def description
+        schema['description']
+      end
+
+      # A subcommand's chat aliases, which match exactly
+      def aliases
+        schema.fetch('x-aliases', [])
+      end
+
+      # Subcommands' names and their own signatures, without the top-level options (#subcommand
+      # adds them)
+      def subcommands
+        @subcommands ||= schema.fetch('x-subcommands', {}).transform_values do |subschema|
+          self.class.new(subschema.is_a?(Hash) ? subschema : {})
+        end
+      end
+
+      def subcommands?
+        subcommands.any?
+      end
+
+      # `main.rb`, a subcommand's name, or nil
+      def fallback
+        schema['x-fallback']
+      end
+
+      def abbreviations?
+        schema['x-abbreviations'] == true
+      end
+
+      # The signature a subcommand is called with: its own arguments and options, and the
+      # top-level options. Nil when there's no subcommand by that name.
+      def subcommand(name)
+        own = subcommands[name.to_s]
+        return unless own
+
+        self.class.new(own.schema.except('x-aliases', 'description').merge(
+          'type' => 'object',
+          'properties' => options.merge(own.properties),
+          'required' => own.required
+        ))
+      end
+
+      # The signature main.rb is called with, without the subcommands
+      def main
+        self.class.new(schema.except('x-subcommands', 'x-fallback', 'x-abbreviations'))
+      end
+
       # The signature as a plain JSON Schema, without chat syntax, for tool definitions
       def to_json_schema
         without_extensions(schema).except('$schema')
@@ -63,26 +127,36 @@ module Blolol
 
       # How to call the command in chat, like `weather [-u|--units <metric|imperial>] <place...>`.
       # Options come first, as chat parses them anywhere.
-      def usage(name)
-        options_usage = options.map do |option_name, property|
-          flag = "--#{option_name.tr('_', '-')}"
-          flag = "-#{property['x-short']}|#{flag}" if property['x-short']
-          flag += " <#{value_hint(option_name, property)}>" unless property['type'] == 'boolean'
-          "[#{flag}]"
+      #
+      # A command with subcommands gets a line for itself, then one for each subcommand, with its
+      # aliases and description, like `fal generate|gen|g [-m|--model <model>] <prompt...> —
+      # Generate an image`. Its own line is main.rb's usage when it falls back to main.rb, and
+      # otherwise `fal [-v|--verbose] <subcommand>`. A subcommand it falls back to says
+      # "(default)". With `subcommand:`, it's that subcommand's usage, top-level options
+      # included, like `fal generate [-v|--verbose] [-m|--model <model>] <prompt...>`.
+      def usage(name, subcommand: nil)
+        if subcommand
+          signature = self.subcommand(subcommand)
+          return signature&.usage("#{name} #{subcommand}")
+        end
+        return line_usage(name) unless subcommands?
+
+        head = fallback == MAIN ? main.line_usage(name) : "#{options_line(name)} <subcommand>"
+        lines = subcommands.map do |subcommand_name, signature|
+          names = [subcommand_name, *signature.aliases].join('|')
+          line = signature.line_usage("#{name} #{names}")
+          line += " — #{signature.description}" if signature.description
+          line += ' (default)' if fallback == subcommand_name
+          line
         end
 
-        positionals_usage = positionals.map do |argument_name, property|
-          hint = if property['type'] == 'array'
-            "#{value_hint(argument_name, property['items'])}..."
-          elsif property['x-rest']
-            "#{argument_name}..."
-          else
-            value_hint(argument_name, property)
-          end
-          required.include?(argument_name) ? "<#{hint}>" : "[#{hint}]"
-        end
+        [head, *lines].join("\n")
+      end
 
-        [name, *options_usage, *positionals_usage].join(' ')
+      # The usage of this signature's own arguments and options, on one line, ignoring its
+      # subcommands
+      def line_usage(name)
+        [options_line(name), *positionals_usage].join(' ')
       end
 
       # Names a call's positional arguments, then checks them and its options against the
@@ -117,6 +191,30 @@ module Blolol
       end
 
       private
+
+      def options_line(name)
+        options_usage = options.map do |option_name, property|
+          flag = "--#{option_name.tr('_', '-')}"
+          flag = "-#{property['x-short']}|#{flag}" if property['x-short']
+          flag += " <#{value_hint(option_name, property)}>" unless property['type'] == 'boolean'
+          "[#{flag}]"
+        end
+
+        [name, *options_usage].join(' ')
+      end
+
+      def positionals_usage
+        positionals.map do |argument_name, property|
+          hint = if property['type'] == 'array'
+            "#{value_hint(argument_name, property['items'])}..."
+          elsif property['x-rest']
+            "#{argument_name}..."
+          else
+            value_hint(argument_name, property)
+          end
+          required.include?(argument_name) ? "<#{hint}>" : "[#{hint}]"
+        end
+      end
 
       # Maps positional arguments onto their names. The last positional argument collects any
       # extras if it repeats, or joins them with spaces if it takes the rest of the line.

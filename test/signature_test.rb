@@ -109,4 +109,82 @@ class SignatureTest < Minitest::Test
       'sides' => { 'type' => 'integer', 'enum' => [4, 6, 20], 'x-short' => 's' }
     }).usage('roll')
   end
+
+  # fal's signature, roughly, as in the design doc
+  FAL = {
+    'type' => 'object',
+    'properties' => { 'verbose' => { 'type' => 'boolean', 'x-short' => 'v' } },
+    'x-subcommands' => {
+      'generate' => {
+        'description' => 'Generate an image',
+        'x-aliases' => %w(gen g),
+        'type' => 'object',
+        'properties' => {
+          'model' => { 'type' => 'string', 'x-short' => 'm' },
+          'prompt' => { 'type' => 'string', 'x-position' => 0, 'x-rest' => true }
+        },
+        'required' => %w(prompt)
+      },
+      'models' => { 'description' => 'List the models you can use with --model' },
+      'loras' => {}
+    },
+    'x-fallback' => 'generate'
+  }.freeze
+
+  def test_reads_subcommands
+    signature = Signature.new(FAL)
+
+    assert_predicate signature, :subcommands?
+    refute_predicate @signature, :subcommands?
+    assert_equal %w(generate models loras), signature.subcommands.keys
+    assert_equal %w(gen g), signature.subcommands['generate'].aliases
+    assert_equal 'Generate an image', signature.subcommands['generate'].description
+    assert_equal 'generate', signature.fallback
+    refute_predicate signature, :abbreviations?
+    assert_predicate Signature.new('x-abbreviations' => true), :abbreviations?
+  end
+
+  def test_calls_a_subcommand_with_the_top_level_options
+    generate = Signature.new(FAL).subcommand(:generate)
+
+    assert_equal %w(verbose model), generate.options.keys
+    assert_equal %w(prompt), generate.positionals.keys
+    assert_equal %w(prompt), generate.required
+    assert_equal({ 'prompt' => 'a horse', 'verbose' => true },
+      generate.bind(args: ['a horse'], options: { verbose: true }).values)
+    assert_nil Signature.new(FAL).subcommand('nope')
+    assert_equal %w(verbose), Signature.new(FAL).subcommand('loras').options.keys
+  end
+
+  def test_calls_main_rb_without_the_subcommands
+    main = Signature.new(FAL).main
+
+    refute_predicate main, :subcommands?
+    assert_equal %w(verbose), main.options.keys
+    assert_equal({ 'type' => 'object', 'properties' => { 'verbose' => { 'type' => 'boolean' } } },
+      main.to_json_schema)
+  end
+
+  def test_lists_subcommands_in_usage
+    assert_equal <<~USAGE.chomp, Signature.new(FAL).usage('fal')
+      fal [-v|--verbose] <subcommand>
+      fal generate|gen|g [-m|--model <model>] <prompt...> — Generate an image (default)
+      fal models — List the models you can use with --model
+      fal loras
+    USAGE
+  end
+
+  def test_starts_usage_with_main_rb_when_it_is_the_fallback
+    signature = Signature.new('properties' => {
+      'place' => { 'type' => 'string', 'x-position' => 0 }
+    }, 'x-subcommands' => { 'set' => {} }, 'x-fallback' => 'main.rb')
+
+    assert_equal "location [place]\nlocation set", signature.usage('location')
+  end
+
+  def test_shows_one_subcommand_s_usage_with_the_top_level_options
+    assert_equal 'fal generate [-v|--verbose] [-m|--model <model>] <prompt...>',
+      Signature.new(FAL).usage('fal', subcommand: 'generate')
+    assert_nil Signature.new(FAL).usage('fal', subcommand: 'nope')
+  end
 end
