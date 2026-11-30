@@ -201,6 +201,18 @@ module Blolol
         [head, *lines].join("\n")
       end
 
+      # What chat is told when `result`, from Arguments.bind, isn't valid, like `Usage: weather
+      # <place...>`: the usage of the subcommand it named, or else the whole command's. When the
+      # first word was the problem, an ambiguous prefix or not a subcommand, it says so first.
+      def usage_reply(name, result)
+        named = result.subcommand unless result.subcommand == fallback
+        reply = "Usage: #{usage(name, subcommand: named)}"
+        problem = result.errors.find do |error|
+          error[:pointer] == '/subcommand' && error[:reason] != :missing
+        end
+        problem ? "#{problem[:detail]}. #{reply}" : reply
+      end
+
       # The usage of this signature's own arguments and options, on one line, ignoring its
       # subcommands
       def line_usage(name)

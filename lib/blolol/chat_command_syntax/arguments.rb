@@ -22,7 +22,8 @@ module Blolol
     # next word, so in `.fal -m models gen a horse`, `models` is the model. The subcommand gets the
     # arguments after its name, checked against its signature, top-level options included. When
     # the first word isn't a subcommand, the fallback gets them all, and without a fallback, it's
-    # an error. Errors about the subcommand point at /subcommand.
+    # an error. Errors about the subcommand point at /subcommand, with a `reason`: `:missing`,
+    # `:unknown` or `:ambiguous`.
     #
     class Arguments
       # `subcommand` is the subcommand that runs, or nil for main.rb
@@ -84,13 +85,18 @@ module Blolol
 
         matches = word && @signature.abbreviations? ? @signature.abbreviating(word) : []
         if matches.size > 1
-          return failure("#{word} could be #{matches.join(', ').sub(/, (?=[^,]*\z)/, ' or ')}")
+          return failure(:ambiguous,
+            "“#{word}” could be #{matches.join(', ').sub(/, (?=[^,]*\z)/, ' or ')}")
         end
 
         begin
           bind_target(@signature.target, @tokens)
         rescue Signature::UnknownSubcommand
-          failure(token ? "#{token.text || token.value} isn't a subcommand" : 'needs a subcommand')
+          if token
+            failure(:unknown, "“#{token.text || token.value}” isn't a subcommand")
+          else
+            failure(:missing, 'needs a subcommand')
+          end
         end
       end
 
@@ -99,9 +105,9 @@ module Blolol
           .with(subcommand: target.subcommand)
       end
 
-      def failure(detail)
+      def failure(reason, detail)
         Result.new(args: @tokens.map(&:value), options: {}, values: nil,
-          errors: [{ pointer: '/subcommand', detail: }])
+          errors: [{ pointer: '/subcommand', detail:, reason: }])
       end
 
       # Where the first positional argument is, skipping options, and the values of those that

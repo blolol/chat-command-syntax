@@ -153,8 +153,8 @@ class SubcommandsTest < Minitest::Test
 
     refute_predicate result, :valid?
     assert_nil result.subcommand
-    assert_equal [{ pointer: '/subcommand', detail: 's could be status or stacks' }],
-      result.errors
+    assert_equal [{ pointer: '/subcommand', detail: '“s” could be status or stacks',
+      reason: :ambiguous }], result.errors
   end
 
   def test_only_abbreviates_names
@@ -181,9 +181,10 @@ class SubcommandsTest < Minitest::Test
   def test_needs_one_of_gen_s_subcommands
     assert_equal ['city', { 'count' => 3 }], subcommand_and_values('city 3', GEN)
     assert_equal ['world', {}], subcommand_and_values('World', GEN)
-    assert_equal [{ pointer: '/subcommand', detail: 'needs a subcommand' }], bind('', GEN).errors
-    assert_equal [{ pointer: '/subcommand', detail: "planet isn't a subcommand" }],
-      bind('planet 2', GEN).errors
+    assert_equal [{ pointer: '/subcommand', detail: 'needs a subcommand', reason: :missing }],
+      bind('', GEN).errors
+    assert_equal [{ pointer: '/subcommand', detail: "“planet” isn't a subcommand",
+      reason: :unknown }], bind('planet 2', GEN).errors
   end
 
   def test_takes_top_level_options_before_or_after_the_subcommand
@@ -212,6 +213,24 @@ class SubcommandsTest < Minitest::Test
     assert_raises(Signature::UnknownSubcommand) { Signature.new(GEN).target }
     assert_raises(Signature::UnknownSubcommand) { Signature.new('type' => 'object').target(:x) }
     assert_nil Signature.new('type' => 'object').target.subcommand
+  end
+
+  def test_replies_with_the_usage_of_what_went_wrong
+    gen = Signature.new(GEN)
+    fal = Signature.new(FAL)
+    minecraft = Signature.new(MINECRAFT)
+
+    assert_equal "Usage: #{gen.usage('gen')}", gen.usage_reply('gen', bind('', GEN))
+    assert_equal "“planet” isn't a subcommand. Usage: #{gen.usage('gen')}",
+      gen.usage_reply('gen', bind('planet', GEN))
+    assert_equal "“s” could be status or stacks. Usage: #{minecraft.usage('mc')}",
+      minecraft.usage_reply('mc', bind('s', MINECRAFT))
+    assert_equal 'Usage: fal models', fal.usage_reply('fal', bind('models x', FAL))
+    # The fallback ran because nothing was named, so the whole command's usage helps more
+    assert_equal "Usage: #{fal.usage('fal')}", fal.usage_reply('fal', bind('', FAL))
+    assert_equal 'Usage: weather <place...>', Signature.new('properties' => {
+      'place' => { 'type' => 'string', 'x-position' => 0, 'x-rest' => true }
+    }, 'required' => %w(place)).usage_reply('weather', bind('', {}))
   end
 
   private
