@@ -18,7 +18,7 @@ A signature is a subset of JSON Schema with chat syntax in `x-` keywords (`x-pos
 It's a Git gem, pinned to a tag:
 
 ```ruby
-gem 'blolol-chat_command_syntax', git: 'https://github.com/blolol/chat-command-syntax.git', tag: 'v1.4.0'
+gem 'blolol-chat_command_syntax', git: 'https://github.com/blolol/chat-command-syntax.git', tag: 'v1.4.1'
 ```
 
 ```ruby

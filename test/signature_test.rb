@@ -167,11 +167,17 @@ class SignatureTest < Minitest::Test
 
   def test_lists_subcommands_in_usage
     assert_equal <<~USAGE.chomp, Signature.new(FAL).usage('fal')
-      fal [-v|--verbose] <subcommand>
+      fal [-v|--verbose] [subcommand]
       fal generate|gen|g [-m|--model <model>] <prompt...> — Generate an image (default)
       fal models — List the models you can use with --model
       fal loras
     USAGE
+  end
+
+  def test_requires_a_subcommand_in_usage_without_a_fallback
+    signature = Signature.new('x-subcommands' => { 'start' => {}, 'stop' => {} })
+
+    assert_equal "server <subcommand>\nserver start\nserver stop", signature.usage('server')
   end
 
   def test_starts_usage_with_main_rb_when_it_is_the_fallback

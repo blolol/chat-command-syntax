@@ -179,8 +179,8 @@ module Blolol
       # A command with subcommands gets a line for itself, then one for each subcommand, with its
       # aliases and description, like `fal generate|gen|g [-m|--model <model>] <prompt...> —
       # Generate an image`. Its own line is main.rb's usage when it falls back to main.rb, and
-      # otherwise `fal [-v|--verbose] <subcommand>`. A subcommand it falls back to says
-      # "(default)". With `subcommand:`, it's that subcommand's usage, top-level options
+      # otherwise `fal [-v|--verbose] <subcommand>`, or `[subcommand]` when it falls back to a
+      # subcommand, which then says "(default)". With `subcommand:`, it's that subcommand's usage, top-level options
       # included, like `fal generate [-v|--verbose] [-m|--model <model>] <prompt...>`.
       def usage(name, subcommand: nil)
         if subcommand
@@ -189,7 +189,10 @@ module Blolol
         end
         return line_usage(name) unless subcommands?
 
-        head = fallback == MAIN ? main.line_usage(name) : "#{options_line(name)} <subcommand>"
+        head = if fallback == MAIN then main.line_usage(name)
+        elsif fallback then "#{options_line(name)} [subcommand]"
+        else "#{options_line(name)} <subcommand>"
+        end
         lines = subcommands.map do |subcommand_name, signature|
           names = [subcommand_name, *signature.aliases].join('|')
           line = signature.line_usage("#{name} #{names}")
