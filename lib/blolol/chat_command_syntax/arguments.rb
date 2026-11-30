@@ -16,8 +16,21 @@ module Blolol
     # A command without a signature, like most of the Ruby commands from v2, gets every argument as
     # it is, options and all, and parses them itself, as v2 commands did.
     #
+    # A command with subcommands runs the one its first positional argument names, which must be a
+    # bare word: a name, an alias or, if they're on, an abbreviation (Signature#subcommand_name).
+    # Options can come before it or after it, and one before it that takes a value consumes the
+    # next word, so in `.fal -m models gen a horse`, `models` is the model. The subcommand gets the
+    # arguments after its name, checked against its signature, top-level options included. When
+    # the first word isn't a subcommand, the fallback gets them all, and without a fallback, it's
+    # an error. Errors about the subcommand point at /subcommand.
+    #
     class Arguments
-      Result = Data.define(:args, :options, :values, :errors) do
+      # `subcommand` is the subcommand that runs, or nil for main.rb
+      Result = Data.define(:args, :options, :values, :errors, :subcommand) do
+        def initialize(args:, options:, values:, errors:, subcommand: nil)
+          super
+        end
+
         def valid?
           errors.empty?
         end
@@ -47,6 +60,7 @@ module Blolol
       def bind
         return Result.new(args: @tokens.map(&:value), options: {}, values: nil, errors: []) unless
           @signature
+        return bind_subcommand if @signature.subcommands?
 
         errors = []
         arg_tokens, options = split(errors)
@@ -57,6 +71,74 @@ module Blolol
 
       private
 
+      def bind_subcommand
+        index = subcommand_index
+        token = @tokens[index] if index
+        word = token.value if token&.word?
+        name = @signature.subcommand_name(word) if word
+
+        if name
+          tokens = @tokens.dup.tap { |rest| rest.delete_at(index) }
+          return bind_target(@signature.target(name), tokens)
+        end
+
+        matches = word && @signature.abbreviations? ? @signature.abbreviating(word) : []
+        if matches.size > 1
+          return failure("#{word} could be #{matches.join(', ').sub(/, (?=[^,]*\z)/, ' or ')}")
+        end
+
+        begin
+          bind_target(@signature.target, @tokens)
+        rescue Signature::UnknownSubcommand
+          failure(token ? "#{token.text || token.value} isn't a subcommand" : 'needs a subcommand')
+        end
+      end
+
+      def bind_target(target, tokens)
+        self.class.new(tokens, target.signature.schema, positionals: @positionals).bind
+          .with(subcommand: target.subcommand)
+      end
+
+      def failure(detail)
+        Result.new(args: @tokens.map(&:value), options: {}, values: nil,
+          errors: [{ pointer: '/subcommand', detail: }])
+      end
+
+      # Where the first positional argument is, skipping options, and the values of those that
+      # take one, by what any subcommand says they take. Nil when there's none, or when `--` comes
+      # first.
+      def subcommand_index
+        index = 0
+
+        while index < @tokens.size
+          token = @tokens[index]
+          flag = token.word? ? token.value : nil
+
+          if flag == END_OF_OPTIONS
+            return
+          elsif flag && (match = LONG_OPTION.match(flag))
+            index += 1 if match[:value].nil? && takes_value?(match[:name].tr('-', '_'), :name)
+          elsif flag && (match = SHORT_OPTION.match(flag))
+            index += 1 if takes_value?(match[:short], :short)
+          else
+            return index
+          end
+
+          index += 1
+        end
+      end
+
+      # Whether an option, by name or short name, takes a value in any of the signature's
+      # subcommands or at the top level
+      def takes_value?(key, kind)
+        signatures = [@signature, *@signature.subcommands.values]
+        signatures.any? do |signature|
+          signature.options.any? do |name, property|
+            (kind == :name ? name : property['x-short']) == key && property['type'] != 'boolean'
+          end
+        end
+      end
+
       def split(errors)
         tokens = @tokens.dup
         args = []
@@ -64,7 +146,7 @@ module Blolol
 
         until tokens.empty?
           token = tokens.shift
-          flag = token.value if token.word?
+          flag = token.word? ? token.value : nil
 
           if flag == END_OF_OPTIONS
             args.concat(tokens)

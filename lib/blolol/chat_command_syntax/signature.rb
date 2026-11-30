@@ -41,6 +41,13 @@ module Blolol
         end
       end
 
+      # What an invocation runs: a subcommand's name, or nil for main.rb, and the signature its
+      # arguments are checked against
+      Target = Data.define(:subcommand, :signature)
+
+      # An invocation names a subcommand that isn't there, or needs one and doesn't name one
+      class UnknownSubcommand < ArgumentError; end
+
       # The fallback that runs main.rb
       MAIN = 'main.rb'
 
@@ -118,6 +125,47 @@ module Blolol
       # The signature main.rb is called with, without the subcommands
       def main
         self.class.new(schema.except('x-subcommands', 'x-fallback', 'x-abbreviations'))
+      end
+
+      # The subcommand `word` names in chat: a name, an alias, or, with abbreviations on, a prefix
+      # of exactly one subcommand's name (#abbreviating). Aliases match exactly, and win over
+      # prefixes, as in Vim. Case doesn't matter, as in v2's `subcommands!`. Nil when it names
+      # none.
+      def subcommand_name(word, abbreviate: abbreviations?)
+        word = word.to_s.downcase
+        return word if subcommands.key?(word)
+
+        aliased, = subcommands.find do |_, signature|
+          signature.aliases.any? { |name| name.downcase == word }
+        end
+        return aliased if aliased
+
+        matches = abbreviate ? abbreviating(word) : []
+        matches.first if matches.one?
+      end
+
+      # The subcommands whose names start with `word`
+      def abbreviating(word)
+        word = word.to_s.downcase
+        word.empty? ? [] : subcommands.keys.select { |name| name.start_with?(word) }
+      end
+
+      # What an invocation from code, like `Wheaties.invoke(:fal, :generate, …)`, runs, as a
+      # Target: the subcommand it names by its name or an alias, never an abbreviation, so adding
+      # a subcommand can't break code, or else the fallback. Raises UnknownSubcommand.
+      def target(subcommand = nil)
+        unless subcommands?
+          raise UnknownSubcommand, "doesn't have subcommands" if subcommand
+
+          return Target.new(subcommand: nil, signature: self)
+        end
+
+        name = subcommand ? subcommand_name(subcommand, abbreviate: false) : fallback
+        raise UnknownSubcommand, "#{subcommand} isn't a subcommand" if subcommand && !name
+        raise UnknownSubcommand, 'needs a subcommand' unless name
+
+        name == MAIN ? Target.new(subcommand: nil, signature: main) :
+          Target.new(subcommand: name, signature: self.subcommand(name))
       end
 
       # The signature as a plain JSON Schema, without chat syntax, for tool definitions

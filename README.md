@@ -9,7 +9,7 @@ How Wheaties reads commands typed in chat, as a Ruby gem, `blolol-chat_command_s
 3. **`Syntax.parse(text)`** parses a command's arguments into a tree, and **`Evaluator`** turns the tree into `Token`s, calling its block to run each `[command args]`, innermost first. The syntax is Wheaties v2's (the Harby gem's grammar): words, `"double quotes"` (with brackets run inside them), `'single quotes'`, numbers, `/regexps/i`, `(lists)` and `[brackets]`. It never fails: anything that doesn't parse is part of a word.
 4. **`Arguments.bind(tokens, schema, positionals: true)`** splits options (`--name value`, `--name=value`, `-n value`, `--flag`, `--` to end them) from positional arguments by the command's signature, converts them to the types it asks for, and checks them against it with **`Signature#bind`**. **`Signature#usage(name)`** says how to call the command, like `forecast [-u|--units <metric|imperial>] <place...>`, for usage replies.
 
-A signature can have subcommands (`x-subcommands`), each with its own signature, aliases (`x-aliases`) and description, plus a fallback for when the first word isn't one (`x-fallback`: `main.rb` or a subcommand) and Vim-style abbreviations (`x-abbreviations`). `Signature#subcommand(name)` is the signature a subcommand is called with, top-level options included, and `Signature#usage(name)` lists the subcommands, or shows one with `subcommand:`.
+A signature can have subcommands (`x-subcommands`), each with its own signature, aliases (`x-aliases`) and description, plus a fallback for when the first word isn't one (`x-fallback`: `main.rb` or a subcommand) and Vim-style abbreviations (`x-abbreviations`). `Signature#subcommand(name)` is the signature a subcommand is called with, top-level options included, and `Signature#usage(name)` lists the subcommands, or shows one with `subcommand:`. `Arguments.bind` runs the subcommand the first bare word names (a name, an alias, then an abbreviation if they're on), or the fallback, and says which in its result's `subcommand`; options before the subcommand's name consume their values. Code that invokes a command names its subcommand exactly, through `Signature#target`.
 
 A signature is a subset of JSON Schema with chat syntax in `x-` keywords (`x-position`, `x-rest`, `x-short`). blolol-web's `Command::Signature` defines the format and checks that a signature is valid when a command is saved.
 
@@ -18,7 +18,7 @@ A signature is a subset of JSON Schema with chat syntax in `x-` keywords (`x-pos
 It's a Git gem, pinned to a tag:
 
 ```ruby
-gem 'blolol-chat_command_syntax', git: 'https://github.com/blolol/chat-command-syntax.git', tag: 'v1.2.0'
+gem 'blolol-chat_command_syntax', git: 'https://github.com/blolol/chat-command-syntax.git', tag: 'v1.3.0'
 ```
 
 ```ruby

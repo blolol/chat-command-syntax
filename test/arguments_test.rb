@@ -89,6 +89,13 @@ class ArgumentsTest < Minitest::Test
     assert_nil result.values
   end
 
+  def test_reads_a_number_after_an_option_as_an_argument
+    result = bind('-v 5 --units metric 7', SIGNATURE)
+
+    assert_predicate result, :valid?, result.errors.inspect
+    assert_equal({ 'place' => '5 7', 'verbose' => true, 'units' => 'metric' }, result.values)
+  end
+
   private
 
   def bind(text, schema, positionals: true)
