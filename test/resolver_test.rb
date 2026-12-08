@@ -70,10 +70,10 @@ class ResolverTest < Minitest::Test
   def test_tries_regex_triggers_by_priority_against_the_name
     match = @resolver.resolve('5hot')
 
-    assert_match_of @hotter, 'regex', match
+    assert_match_of @hotter, 'name_regex', match
     assert_equal '^5hot$', match.trigger.value
     assert_equal '5hot', match.value
-    assert_match_of @hot, 'regex', @resolver.resolve('6hot')
+    assert_match_of @hot, 'name_regex', @resolver.resolve('6hot')
     assert_nil @resolver.resolve('5hot', regexes: false)
   end
 

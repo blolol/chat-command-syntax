@@ -4,9 +4,10 @@ module Blolol
   module ChatCommandSyntax
     #
     # Finds the command a name typed in chat refers to, and how it got there (an invocation's
-    # trigger kind): its name, a chat alias, a name it had before a rename, or else the first regex
-    # trigger, by priority, whose pattern matches it, as v2 matched regex commands against the name
-    # after the prefix (`.5hot` reaches `^(\d+)hot$`). Assignments don't try regexes.
+    # trigger kind): its name, a chat alias, a name it had before a rename, or else the first name
+    # pattern (`name_regex`) trigger, by priority, whose pattern matches it, as v2 matched regex
+    # commands against the name after the prefix (`.5hot` reaches `^(\d+)hot$`). Assignments don't
+    # try patterns.
     #
     # This class is the order. Where commands come from is up to a subclass, which implements the
     # lookups below: blolol-web's dispatcher finds them in Postgres, and command tests in their own
@@ -88,7 +89,7 @@ module Blolol
         return unless trigger
 
         command, trigger = regex_command(trigger)
-        Match.new(command:, kind: 'regex', value: name, trigger:) if command
+        Match.new(command:, kind: 'name_regex', value: name, trigger:) if command
       end
     end
   end
