@@ -96,6 +96,32 @@ class ArgumentsTest < Minitest::Test
     assert_equal({ 'place' => '5 7', 'verbose' => true, 'units' => 'metric' }, result.values)
   end
 
+  REPEATING = {
+    'type' => 'object',
+    'properties' => {
+      'brain' => { 'type' => 'string', 'x-short' => 'b' },
+      'things' => { 'type' => 'array', 'items' => { 'type' => 'string' }, 'x-position' => 0 }
+    }
+  }.freeze
+
+  def test_keeps_a_bracketed_list_together_in_a_repeating_argument
+    nodes = Syntax.parse('Yo 007 [quotes] -b foo more')
+    tokens = Evaluator.new { ['First quote.', ['Second', 42]] }.evaluate(nodes)
+    result = Arguments.bind(tokens, REPEATING)
+
+    assert_predicate result, :valid?, result.errors.inspect
+    assert_equal ['Yo', '007', ['First quote.', 'Second', '42'], 'more'], result.values['things']
+    assert_equal 'foo', result.values['brain']
+  end
+
+  def test_still_refuses_a_bracketed_list_where_one_word_goes
+    schema = { 'type' => 'object',
+      'properties' => { 'nick' => { 'type' => 'string', 'x-position' => 0 } } }
+    tokens = Evaluator.new { %w(a b) }.evaluate(Syntax.parse('[nicks]'))
+
+    refute_predicate Arguments.bind(tokens, schema), :valid?
+  end
+
   private
 
   def bind(text, schema, positionals: true)

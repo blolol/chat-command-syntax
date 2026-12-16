@@ -13,6 +13,10 @@ module Blolol
     # - `x-position` (0, 1, 2…) makes a property a positional argument. Any other is an option,
     #   `--name` in chat (with underscores as hyphens).
     # - `x-rest` makes the last positional argument, a string, take the rest of the line.
+    #
+    # A repeating positional argument (`"type": "array"`) gets a bracketed command's list as one
+    # item, a list of its own items, so `.learn Yo ho [quotes]` gets `["Yo", "ho", ["First.",
+    # "Second."]]`. #to_json_schema allows those lists.
     # - `x-short` gives an option a one-letter alias, like `-c`.
     #
     # A signature can also have subcommands, so `.fal generate a horse` runs fal's `generate`:
@@ -170,7 +174,12 @@ module Blolol
 
       # The signature as a plain JSON Schema, without chat syntax, for tool definitions
       def to_json_schema
-        without_extensions(schema).except('$schema')
+        json_schema = without_extensions(schema).except('$schema')
+        return json_schema if positionals.none? { |_, property| property['type'] == 'array' }
+
+        json_schema.merge('properties' => json_schema['properties'].to_h do |name, property|
+          [name, positionals.key?(name) ? with_nested_lists(property) : property]
+        end)
       end
 
       # How to call the command in chat, like `weather [-u|--units <metric|imperial>] <place...>`.
@@ -318,6 +327,14 @@ module Blolol
       # Checks values against the signature, without its formats
       def validator
         @validator ||= JSONSchemer.schema(to_json_schema, format: false)
+      end
+
+      # A repeating argument whose items may also be lists of them, from bracketed commands
+      def with_nested_lists(property)
+        return property unless property['type'] == 'array'
+
+        items = property['items'] || {}
+        property.merge('items' => { 'anyOf' => [items, { 'type' => 'array', 'items' => items }] })
       end
 
       def without_extensions(value)

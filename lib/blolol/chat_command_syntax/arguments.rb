@@ -197,13 +197,21 @@ module Blolol
           next token.value unless property
 
           if property['type'] == 'array'
-            coerce(token, property['items'] || {})
+            item(token, property['items'] || {})
           elsif property['x-rest'] && index >= properties.size - 1
             string(token)
           else
             coerce(token, property)
           end
         end
+      end
+
+      # An item of a repeating argument. A bracketed command's list stays together, as a list of
+      # its own, so `.learn Yo ho [quotes]` gets `["Yo", "ho", ["First.", "Second."]]`.
+      def item(token, property)
+        return coerce(token, property) unless token.value.is_a?(Array)
+
+        token.value.flatten.map { |value| coerce(text_token(value), property) }
       end
 
       def coerce(token, property)
