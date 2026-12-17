@@ -25,7 +25,8 @@ module Blolol
     #   chat aliases (`x-aliases`). Top-level options apply to every subcommand (#subcommand), and
     #   top-level positional arguments are main.rb's.
     # - `x-fallback` is what runs when the first word isn't a subcommand: `main.rb`, a
-    #   subcommand's name, or nothing, in which case chat gets the usage.
+    #   subcommand's name, or nothing, in which case chat gets the usage. Triggers without
+    #   arguments, like events, run main.rb when there's nothing (#trigger_target).
     # - `x-abbreviations` lets a prefix of exactly one subcommand's name run it, as in Vim.
     #
     # A subcommand's signature has the same shape as a command's, so subcommands could nest, but
@@ -170,6 +171,15 @@ module Blolol
 
         name == MAIN ? Target.new(subcommand: nil, signature: main) :
           Target.new(subcommand: name, signature: self.subcommand(name))
+      end
+
+      # What a trigger without arguments runs, as a Target: an event, a message pattern, a webhook
+      # or a schedule. That's the fallback, as for #target, or main.rb when there's none, since
+      # nobody typed the command, so there's nobody to give the usage to.
+      def trigger_target
+        return target if !subcommands? || fallback
+
+        Target.new(subcommand: nil, signature: main)
       end
 
       # The signature as a plain JSON Schema, without chat syntax, for tool definitions

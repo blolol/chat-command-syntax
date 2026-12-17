@@ -217,6 +217,40 @@ class SubcommandsTest < Minitest::Test
     assert_nil Signature.new('type' => 'object').target.subcommand
   end
 
+  def test_targets_the_fallback_or_main_rb_for_triggers
+    assert_equal 'generate', Signature.new(FAL).trigger_target.subcommand
+    assert_equal 'status', Signature.new(MINECRAFT).trigger_target.subcommand
+    assert_nil Signature.new(LOCATION).trigger_target.subcommand
+
+    # gen has no fallback, so a trigger runs main.rb, with the top-level options only
+    signature = GEN.merge('properties' => { 'verbose' => { 'type' => 'boolean' } })
+    target = Signature.new(signature).trigger_target
+    assert_nil target.subcommand
+    assert_equal %w(verbose), target.signature.properties.keys
+    refute_predicate target.signature, :subcommands?
+
+    assert_nil Signature.new('type' => 'object').trigger_target.subcommand
+  end
+
+  def test_binds_triggers_to_the_fallback_or_main_rb
+    result = Arguments.bind_trigger(GEN.merge('properties' => {
+      'verbose' => { 'type' => 'boolean', 'default' => false }
+    }))
+
+    assert_predicate result, :valid?, result.errors.inspect
+    assert_nil result.subcommand
+    assert_nil result.subcommand_word
+    assert_equal({ 'verbose' => false }, result.values)
+
+    assert_equal 'status', Arguments.bind_trigger(MINECRAFT).subcommand
+    assert_nil Arguments.bind_trigger(LOCATION).subcommand
+    # A fallback that needs arguments still fails without them, as it would in chat
+    refute_predicate Arguments.bind_trigger(FAL), :valid?
+    assert_predicate Arguments.bind_trigger(nil), :valid?
+    assert_predicate Arguments.bind_trigger({ 'type' => 'object', 'properties' => {} },
+      positionals: false), :valid?
+  end
+
   def test_replies_with_the_usage_of_what_went_wrong
     gen = Signature.new(GEN)
     fal = Signature.new(FAL)

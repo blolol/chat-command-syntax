@@ -22,8 +22,8 @@ module Blolol
     # next word, so in `.fal -m models gen a horse`, `models` is the model. The subcommand gets the
     # arguments after its name, checked against its signature, top-level options included. When
     # the first word isn't a subcommand, the fallback gets them all, and without a fallback, it's
-    # an error. Errors about the subcommand point at /subcommand, with a `reason`: `:missing`,
-    # `:unknown` or `:ambiguous`.
+    # an error (but triggers without arguments run main.rb, .bind_trigger). Errors about the
+    # subcommand point at /subcommand, with a `reason`: `:missing`, `:unknown` or `:ambiguous`.
     #
     class Arguments
       # `subcommand` is the subcommand that runs, or nil for main.rb, and `subcommand_word` the
@@ -51,6 +51,17 @@ module Blolol
       # `positionals: false`.
       def self.bind(tokens, schema, positionals: true)
         new(tokens, schema, positionals:).bind
+      end
+
+      # Binds no arguments, for a trigger that has none, like an event or a webhook: a command with
+      # subcommands runs its fallback, or main.rb when it has none (Signature#trigger_target),
+      # rather than failing for a missing subcommand
+      def self.bind_trigger(schema, positionals: true)
+        signature = Signature.new(schema) if schema
+        return bind([], schema, positionals:) unless signature&.subcommands?
+
+        target = signature.trigger_target
+        bind([], target.signature.schema, positionals:).with(subcommand: target.subcommand)
       end
 
       def initialize(tokens, schema, positionals:)
